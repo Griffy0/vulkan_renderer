@@ -20,7 +20,6 @@
 #include <memory>
 #include <cmath>
 #include <numbers>
-#include <vulkan/vulkan_core.h>
 #include "readFile.hpp"
 #include "Vertex.hpp"
 #include "UniformBufferObject.hpp"
@@ -67,7 +66,7 @@ bool VulkanRenderer::tick(float deltaTime) {
         if (event.type == SDL_EVENT_WINDOW_RESTORED) minimised = false;
     };
     if (minimised) {
-        SDL_WaitEvent(nullptr);
+        SDL_WaitEvent(nullptr); // This will freeze until un-minimised, should probably be in main
         return false;
     };
 

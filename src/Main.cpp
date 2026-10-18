@@ -2,6 +2,7 @@
 #include "VulkanRenderer.hpp"
 #include "PhysicsHandler.hpp"
 #include "RandomGenerator.hpp"
+#include <format>
 #include <SDL3/SDL.h>
 #include <chrono>
 #include <iostream>
@@ -13,6 +14,10 @@
 #include "components/Camera.hpp"
 #include "components/Physics.hpp"
 #include "Mesh.hpp"
+
+void setupPhysics(PhysicsHandler& phys){
+    
+};
 
 int main() {
     try {

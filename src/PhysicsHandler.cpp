@@ -32,3 +32,7 @@ void PhysicsHandler::updateGameObject(GameObject* gameObject, float deltaTime) {
     phys->velocity += phys->acceleration * deltaTime;
     transform->pos += phys->velocity * deltaTime;
 };
+
+void PhysicsHandler::addConnection(GameObject& a, GameObject& b) {
+
+};
