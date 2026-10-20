@@ -3,7 +3,7 @@
 #include <volk.h>
 #include <SDL3/SDL.h>
 #include <vector>
-#include <vulkan/vulkan_core.h>
+#include <optional>
 
 #include "GameObject.hpp"
 #include "Mesh.hpp"

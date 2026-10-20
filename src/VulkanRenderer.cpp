@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <iostream>
+#include <ostream>
 #include <stdexcept>
 #include <cstdlib>
 #include <type_traits>
@@ -20,7 +21,6 @@
 #include <memory>
 #include <cmath>
 #include <numbers>
-#include <vulkan/vulkan_core.h>
 #include "readFile.hpp"
 #include "Vertex.hpp"
 #include "UniformBufferObject.hpp"
@@ -721,7 +721,7 @@ void VulkanRenderer::pickPhysicalDevice() {
         deviceScores.begin(), 
         deviceScores.end(), 
         [](auto &left, auto &right) {
-            return left.second < right.second;
+            return left.second > right.second;
         }
     );
     if (deviceScores[0].second == 0) {
@@ -790,6 +790,7 @@ VkPresentModeKHR VulkanRenderer::chooseSwapPresentMode(const std::vector<VkPrese
         };
     };
     // Take FIFO mode if no mailbox mode
+    std::cout << "No Mailbox mode available, using FIFO instead!" << std::endl;
     return VK_PRESENT_MODE_FIFO_KHR;
 };
 
@@ -1218,7 +1219,7 @@ uint32_t VulkanRenderer::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFla
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
 
     for (uint32_t i=0; i<memProperties.memoryTypeCount; i++) {
-        if ((typeFilter & (i << 1)) && (memProperties.memoryTypes[i].propertyFlags & properties) == properties) {
+        if ((typeFilter & (1u << i)) && (memProperties.memoryTypes[i].propertyFlags & properties) == properties) {
             return i;
         };
     };
@@ -1371,8 +1372,8 @@ void VulkanRenderer::createTextureSampler() {
     samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 
-    samplerInfo.anisotropyEnable = VK_TRUE; // To disable, set to VK_FALSE and maxAnisotropy to 1.0f
-    samplerInfo.maxAnisotropy = properties.limits.maxSamplerAnisotropy;
+    samplerInfo.anisotropyEnable = VK_FALSE; // To disable, set to VK_FALSE and maxAnisotropy to 1.0f
+    samplerInfo.maxAnisotropy = 1.0f;//properties.limits.maxSamplerAnisotropy;
 
     samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK; // Default colour when extending textures
     samplerInfo.unnormalizedCoordinates = VK_FALSE;

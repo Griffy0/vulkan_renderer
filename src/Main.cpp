@@ -131,11 +131,23 @@ int main() {
         float xSensitivity = 0.1f;
         float ySensitivity = 0.1f;
         float speed = 0.5f;
+        float totalTime = 0.0f;
+        uint32_t frameCounter = 0;
+        float secondsPerUpdate = 1.0f;
         cam.getComponent<Physics>()->addForce({-2.0f, 0.0f, 0.0f});
         while (!should_stop) {
             currentTime = std::chrono::steady_clock::now();
             deltaTime = std::chrono::duration<float>(currentTime - startTime).count();
             startTime = currentTime;
+
+            totalTime += deltaTime;
+            if (totalTime >= secondsPerUpdate) {
+                totalTime = 0.0f;//totalTime % 1.0f;
+                std::cout << std::format("FPS: {}", std::ceil((frameCounter / secondsPerUpdate) * 100.0f) / 100.0f) << std::endl;
+                frameCounter = 0;
+            };
+
+
             SDL_GetRelativeMouseState(&deltaMouseX, &deltaMouseY);
             glm::quat& camera_rot = cam.getComponent<Transform>()->rot;
             camera_rot = 
@@ -151,10 +163,11 @@ int main() {
             //obj2.getComponent<Transform>()->pos = {0.0f, 0.5f, -0.5f};//std::cos(radians), -0.5f};
             Physics phys = *cam.getComponent<Physics>();
             //std::cout << std::format("Velocity; x={}, y={}, z={}", phys.velocity.x, phys.velocity.y, phys.velocity.z) << std::endl;
-            std::cout << std::format("FPS: {}", 1/deltaTime) << std::endl;
+            //std::cout << std::format("FPS: {}", 1/deltaTime) << std::endl;
             should_stop |= renderer.tick(deltaTime);
             should_stop |= physHandler.tick(deltaTime);
             ticks++;
+            frameCounter++;
         };
         renderer.end();
     } catch (const std::exception& e) {

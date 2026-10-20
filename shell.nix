@@ -14,14 +14,34 @@ let
   };
   gccVersion = pkgs.lib.getVersion pkgs.gcc.cc;
   libstdcxxInc = "${pkgs.gcc.cc}/include/c++/${gccVersion}";
+  projectDir = toString ./.;
+
+  # Libraries that get dlopen'd at runtime on Linux (volk -> libvulkan, SDL -> X11/Wayland)
+  runtimeLibs = pkgs.lib.makeLibraryPath [
+    pkgs.vulkan-loader
+    pkgs.sdl3
+    pkgs.wayland
+    pkgs.libxkbcommon
+    pkgs.libGL
+    pkgs.libX11
+    pkgs.libXcursor
+    pkgs.libXext
+    pkgs.libXi
+  ];
 in pkgs.mkShell {
+  hardeningDisable = [ "fortify" "fortify3" ];
   packages = [
+    pkgs.gcc
+    pkgs.binutils
     mingw.buildPackages.gcc
     mingw.buildPackages.binutils
     pkgs.cmake
     pkgs.ninja
+    pkgs.pkg-config
     pkgs.vulkan-headers
+    pkgs.vulkan-loader
     pkgs.vulkan-validation-layers
+    pkgs.vulkan-tools
     pkgs.glslang
     pkgs.sdl3
     pkgs.glm
@@ -30,81 +50,126 @@ in pkgs.mkShell {
     ]))
   ];
   shellHook = ''
-    export CC="x86_64-w64-mingw32-gcc"
-    export CXX="x86_64-w64-mingw32-g++"
-    export VULKAN_HEADERS=$(nix-build '<nixpkgs>' -A vulkan-headers --no-out-link)/include
-    export SDL3_PREFIX="${sdl3-mingw}/x86_64-w64-mingw32"
+    export VULKAN_HEADERS="${pkgs.vulkan-headers}/include"
+    export SDL3_PREFIX_WIN="${sdl3-mingw}/x86_64-w64-mingw32"
+    export SDL3_INCLUDE_LINUX="${pkgs.sdl3.dev}/include"
+    export SDL3_LIB_LINUX="${pkgs.sdl3}/lib"
     export VOLK_PREFIX="${volk}"
     export MCFGTHREAD_PREFIX="${mcfgthread}"
     export GLM_PREFIX="${pkgs.glm}"
 
-    SPECS_FILE=$(mktemp)
-    $CXX -dumpspecs | sed 's/-lmcfgthread/-Bstatic -lmcfgthread -Bdynamic/' > "$SPECS_FILE"
+    export LD_LIBRARY_PATH="${runtimeLibs}:$LD_LIBRARY_PATH"
+    export VK_LAYER_PATH="${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d"
+    export PROJECT_DIR="${projectDir}"
 
+    # Specs file that statically links mcfgthread for the Windows build
+    export MINGW_SPECS_FILE=$(mktemp)
+    x86_64-w64-mingw32-g++ -dumpspecs \
+      | sed 's/-lmcfgthread/-Bstatic -lmcfgthread -Bdynamic/' > "$MINGW_SPECS_FILE"
+
+    # Usage: build <win|linux> [--release]
+    # Output name defaults to the current directory name; override with NAME=foo build ...
     function build() {
-      local file="$1"
-      local opt_flags="-O0"
-      if [[ "$2" == "-release" ]]; then
-        opt_flags="-O3 -DNDEBUG"
-      fi
+      local target="$1"
+      local opt_flags="-O0 -g"
+      local name="''${NAME:-$(basename "$PROJECT_DIR")}"
 
-      mkdir -p bin
-      $CXX $(find src -name '*.cpp') -o "bin/$file.exe" -std=c++23 \
-        $opt_flags \
-        -specs="$SPECS_FILE" \
-        -DVK_USE_PLATFORM_WIN32_KHR \
-        -DVK_NO_PROTOTYPES \
-        -I$VULKAN_HEADERS \
-        -I$SDL3_PREFIX/include \
-        -I$VOLK_PREFIX \
-        -L$SDL3_PREFIX/lib \
-        -L$MCFGTHREAD_PREFIX/lib \
-        -I$GLM_PREFIX/include \
-        -lSDL3.dll \
-        -DGLM_FORCE_RADIANS \
-        -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
-        -static-libgcc -static-libstdc++
-    } 
+      if [[ -z "$target" ]]; then
+        echo "usage: build <win|linux> [--release]" >&2
+        return 1
+      fi
+      shift
+
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --release) opt_flags="-O3 -DNDEBUG" ;;
+          *) echo "unknown option: $1" >&2; echo "usage: build <win|linux> [--release]" >&2; return 1 ;;
+        esac
+        shift
+      done
+
+      mkdir -p "$PROJECT_DIR/bin"
+      local sources=$(find "$PROJECT_DIR/src" -name '*.cpp')
+
+      case "$target" in
+        win)
+          x86_64-w64-mingw32-g++ $sources -o "$PROJECT_DIR/bin/$name.exe" -std=c++23 \
+            $opt_flags \
+            -specs="$MINGW_SPECS_FILE" \
+            -DVK_USE_PLATFORM_WIN32_KHR \
+            -DVK_NO_PROTOTYPES \
+            -DGLM_FORCE_RADIANS \
+            -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
+            -I$VULKAN_HEADERS \
+            -I$SDL3_PREFIX_WIN/include \
+            -I$VOLK_PREFIX \
+            -I$GLM_PREFIX/include \
+            -L$SDL3_PREFIX_WIN/lib \
+            -L$MCFGTHREAD_PREFIX/lib \
+            -lSDL3.dll \
+            -static-libgcc -static-libstdc++
+          ;;
+        linux)
+          g++ $sources -o "$PROJECT_DIR/bin/$name" -std=c++23 \
+            $opt_flags \
+            -DVK_NO_PROTOTYPES \
+            -DGLM_FORCE_RADIANS \
+            -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
+            -I$VULKAN_HEADERS \
+            -I$SDL3_INCLUDE_LINUX \
+            -I$VOLK_PREFIX \
+            -I$GLM_PREFIX/include \
+            -L$SDL3_LIB_LINUX \
+            -lSDL3 \
+            -Wl,-rpath,$SDL3_LIB_LINUX
+          ;;
+        *)
+          echo "unknown target: $target (expected win or linux)" >&2
+          return 1
+          ;;
+      esac
+    }
     export -f build
 
     function compile_shaders() {
-      rm bin/shaders/*
-      for shader in shaders/*; do
+      mkdir -p "$PROJECT_DIR/bin/shaders"
+      rm -f "$PROJECT_DIR"/bin/shaders/*
+      for shader in "$PROJECT_DIR"/shaders/*; do
         if [ -f "$shader" ]; then
           filename=$(basename "$shader")
           ext=''${filename##*.}
-          glslang -V "$shader" -o "bin/shaders/$ext.spv"
+          glslang -V "$shader" -o "$PROJECT_DIR/bin/shaders/$ext.spv"
         fi
       done
     }
-
-    function move_assets() {
-      mkdir -p bin
-      cp -f "$SDL3_PREFIX/bin/SDL3.dll" bin/
-      mkdir -p bin/textures
-      cp -f textures/texture.bmp bin/textures/texture.bmp
-    }
     export -f compile_shaders
 
-    cat > compile_flags.txt << EOF
+    function move_assets() {
+      mkdir -p "$PROJECT_DIR/bin/textures"
+      cp -f "$SDL3_PREFIX_WIN/bin/SDL3.dll" "$PROJECT_DIR/bin/"
+      cp -f "$PROJECT_DIR/textures/texture.bmp" "$PROJECT_DIR/bin/textures/texture.bmp"
+    }
+    export -f move_assets
 
+    cat > "$PROJECT_DIR/compile_flags.txt" << EOF
 -I${pkgs.sdl3.dev}/include
 -I$GLM_PREFIX/include
 -I$VOLK_PREFIX
+-I$VULKAN_HEADERS
 -std=c++23
 -isystem${libstdcxxInc}
 -isystem${libstdcxxInc}/x86_64-unknown-linux-gnu
 EOF
 
-    cat > .clangd << EOF
+    cat > "$PROJECT_DIR/.clangd" << EOF
 Diagnostics:
   UnusedIncludes: None
   MissingIncludes: None
 EOF
 
-    rm -rf ~/.cache/clangd
+    #rm -rf ~/.cache/clangd
 
-    echo "Cross compiler ready: $CXX"
+    echo "Usage: build <win|linux> [--release]"
     echo "compile_flags.txt written"
   '';
 }

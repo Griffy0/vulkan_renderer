@@ -5,6 +5,6 @@ To build:
 nix-shell shell.nix
 compile_shaders
 move_assets
-build main [-release]
+build <win|linux> [--release]
 ```
-Defaults to including debug symbols, `-release` swaps to O3 optimisation and disables validation layers.
+Defaults to including debug symbols, `--release` swaps to O3 optimisation and disables validation layers.
