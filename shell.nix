@@ -48,6 +48,8 @@ in pkgs.mkShell {
     pkgs.glslang
     pkgs.sdl3
     pkgs.glm
+    pkgs.git
+    pkgs.gh
     (pkgs.python3.withPackages (ps: with ps; [
 
     ]))
