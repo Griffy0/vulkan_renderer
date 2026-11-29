@@ -10,8 +10,10 @@ class PhysicsHandler {
         bool tick(float deltaTime);
         void end();
         void addGameObject(GameObject* gameObject);
+        void addCollider(GameObject* colliderObject);
         void updateGameObject(GameObject* gameObject, float deltaTime);
 
     private:
         std::vector<GameObject*> gameObjects;
+        std::vector<GameObject*> colliderObjects;
 };

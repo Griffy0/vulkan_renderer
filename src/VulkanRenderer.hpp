@@ -25,6 +25,12 @@ struct SwapChainSupportDetails {
     std::vector<VkPresentModeKHR> presentModes;
 };
 
+struct Texture {
+    VkImage image;
+    VkDeviceMemory memory;
+    VkImageView view;
+};
+
 class VulkanRenderer {
     public:
         std::string TITLE;
@@ -34,6 +40,7 @@ class VulkanRenderer {
         uint32_t VERTEX_BUFFER_SIZE_MB;
         uint32_t INDEX_BUFFER_SIZE_MB;
         VkPolygonMode POLYGON_MODE;
+        uint32_t MAX_TEXTURES = 32;
 
         VulkanRenderer(
                 std::string WindowTitle = "Vulkan",
@@ -49,7 +56,11 @@ class VulkanRenderer {
         void end();
         void addGameObject(GameObject& gameObject);
         void setCamera(GameObject& cam);
-        MeshRegion addMesh(const Mesh& mesh);
+        uint32_t addMesh(const Mesh& mesh);
+        uint32_t addMesh(std::string& mesh);
+        MeshRegion getRegion(int& index);
+        uint32_t addTexture(std::string path, std::string name, SDL_Surface* surface = nullptr);
+
 
     private:
         VkDeviceSize VERTEX_BUFFER_SIZE;
@@ -106,10 +117,14 @@ class VulkanRenderer {
         VkDeviceMemory depthImageMemory;
         VkImageView depthImageView;
 
-        VkImage textureImage;
-        VkDeviceMemory textureImageMemory;
-        VkImageView textureImageView;
+        std::unordered_map<std::string, uint32_t> textureLookup = {};
+        std::vector<Texture> textures = {};
         VkSampler textureSampler;
+        VkDescriptorSetLayout textureSetLayout;
+        VkDescriptorPool texturePool;
+        VkDescriptorSet textureSet;
+
+        std::array<VkDescriptorSetLayout, 2> setLayouts;
 
         VkBuffer vertexBuffer;
         VkDeviceMemory vertexBufferMemory;
@@ -257,11 +272,15 @@ class VulkanRenderer {
 
         void createDepthResources();
 
-        void createTextureImage();
+        void createTextureImage(std::string path, VkImage& image, VkDeviceMemory& memory, SDL_Surface* surface = nullptr);
 
-        void createTextureImageView();
+        void createTextureImageView(VkImage& image, VkImageView& view);
 
         void createTextureSampler();
+
+        void createTextureDescriptors();
+
+        void createDefaultTexture();
 
         void createVertexBuffer();
 

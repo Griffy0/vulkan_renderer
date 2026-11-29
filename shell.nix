@@ -100,6 +100,7 @@ in pkgs.mkShell {
             -DVK_NO_PROTOTYPES \
             -DGLM_FORCE_RADIANS \
             -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
+            -DGLM_ENABLE_EXPERIMENTAL \
             -I$VULKAN_HEADERS \
             -I$SDL3_PREFIX_WIN/include \
             -I$VOLK_PREFIX \
@@ -115,6 +116,7 @@ in pkgs.mkShell {
             -DVK_NO_PROTOTYPES \
             -DGLM_FORCE_RADIANS \
             -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
+            -DGLM_ENABLE_EXPERIMENTAL \
             -I$VULKAN_HEADERS \
             -I$SDL3_INCLUDE_LINUX \
             -I$VOLK_PREFIX \
@@ -138,7 +140,7 @@ in pkgs.mkShell {
         if [ -f "$shader" ]; then
           filename=$(basename "$shader")
           ext=''${filename##*.}
-          glslang -V "$shader" -o "$PROJECT_DIR/bin/shaders/$ext.spv"
+          glslang -V --target-env vulkan1.2 "$shader" -o "$PROJECT_DIR/bin/shaders/$ext.spv"
         fi
       done
     }
@@ -146,12 +148,18 @@ in pkgs.mkShell {
 
     function move_assets() {
       mkdir -p "$PROJECT_DIR/bin/textures"
+      for texture in "$PROJECT_DIR"/textures/*; do
+        if [ -f "$texture" ]; then
+          filename=$(basename "$texture")
+          cp -f "$texture" "$PROJECT_DIR/bin/textures/$filename"
+        fi
+      done
       cp -f "$SDL3_PREFIX_WIN/bin/SDL3.dll" "$PROJECT_DIR/bin/"
-      cp -f "$PROJECT_DIR/textures/texture.bmp" "$PROJECT_DIR/bin/textures/texture.bmp"
     }
     export -f move_assets
 
     cat > "$PROJECT_DIR/compile_flags.txt" << EOF
+-DGLM_ENABLE_EXPERIMENTAL \
 -I${pkgs.sdl3.dev}/include
 -I$GLM_PREFIX/include
 -I$VOLK_PREFIX

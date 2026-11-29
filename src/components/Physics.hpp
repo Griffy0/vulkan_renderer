@@ -6,12 +6,18 @@
 class Physics : public Component {
     public:
         static constexpr ComponentType TYPE = ComponentType::Physics;
-        Transform* transform = nullptr;
-        glm::vec3 velocity = {0.0f, 0.0f, 0.0f};
-        glm::vec3 acceleration = {0.0f, 0.0f, 0.0f};
-        glm::vec3 drag_coefficients = {1.0f, 1.0f, 1.0f};
-        float mass = 1.0f;
-        float gravityMultiplier = 1.0f;
+        Transform* transform;
+        float mass;
+        float gravityMultiplier;
+        glm::vec3 drag_coefficients;
+        glm::vec3 velocity;
+        glm::vec3 acceleration;
+        Physics(GameObject* owner_,
+                float mass_ = 1.0f,
+                float gravityMultiplier_ = 1.0f,
+                glm::vec3 drag_coefficients_ = glm::vec3(1.0f),
+                glm::vec3 velocity_ = glm::vec3(0.0f),
+                glm::vec3 acceleration_ = glm::vec3(0.0f));
 
         void addForce(glm::vec3 force);
 };

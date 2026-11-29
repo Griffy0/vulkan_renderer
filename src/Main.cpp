@@ -12,6 +12,7 @@
 #include "components/Render.hpp"
 #include "components/Camera.hpp"
 #include "components/Physics.hpp"
+#include "components/Collider.hpp"
 #include "Mesh.hpp"
 
 int main() {
@@ -84,43 +85,51 @@ int main() {
              20, 21, 22, 22, 23, 20     // TOP             
             }};
 
-        MeshRegion quadRegion = renderer.addMesh(quad);
-        MeshRegion cubeRegion = renderer.addMesh(cube);
+        uint8_t quadRegion = renderer.addMesh(cube);
+        uint8_t cubeRegion = renderer.addMesh(cube);
+
+        uint32_t grass = renderer.addTexture("textures/texture.bmp", "grass");
+        uint32_t snail = renderer.addTexture("textures/texture4.bmp", "snail");
 
         GameObject obj1;
 
         obj1.addComponent<Transform>();
         obj1.addComponent<Render>();
-        obj1.addComponent<Physics>();
+        obj1.addComponent<OBB>();
 
         GameObject obj2;
 
         obj2.addComponent<Transform>();
         obj2.addComponent<Render>();
         obj2.addComponent<Physics>();
+        obj2.addComponent<OBB>();
 
-        obj2.getComponent<Transform>()->parent = obj1.getComponent<Transform>();
+        //obj2.getComponent<Transform>()->parent = obj1.getComponent<Transform>();
 
-        obj1.getComponent<Render>()->region = &cubeRegion;
-        obj2.getComponent<Render>()->region = &quadRegion;
+        obj1.getComponent<Render>()->region = cubeRegion;
+        obj1.getComponent<Render>()->texture = grass;
+        obj2.getComponent<Render>()->region = quadRegion;
+        obj2.getComponent<Render>()->texture = snail;
 
-        obj2.getComponent<Transform>()->pos = {0.0f, 1.0f, -1.0f};
+        obj2.getComponent<Transform>()->pos = {0.0f, 1.0f, 0.0f};
         obj2.getComponent<Transform>()->rotate({0.0f, -0.8f, 0.0f});
+        obj2.getComponent<Physics>()->gravityMultiplier = 0.0f;
 
         GameObject cam;
 
         cam.addComponent<Transform>();
-        cam.getComponent<Transform>()->pos = {0.0f, 1.0f, 4.0f};
+        cam.getComponent<Transform>()->pos = {0.0f, 0.0f, 4.0f};
         cam.addComponent<Camera>();
         //cam.getComponent<Camera>()->fov = 20.0f;
         cam.addComponent<Physics>();
+        cam.getComponent<Physics>()->gravityMultiplier = 0.0f;
 
         renderer.setCamera(cam);
 
         renderer.addGameObject(obj1);
         renderer.addGameObject(obj2);
 
-        physHandler.addGameObject(&obj1);
+        //physHandler.addGameObject(&obj1);
         physHandler.addGameObject(&obj2);
         physHandler.addGameObject(&cam);
 
@@ -134,7 +143,7 @@ int main() {
         float totalTime = 0.0f;
         uint32_t frameCounter = 0;
         float secondsPerUpdate = 1.0f;
-        cam.getComponent<Physics>()->addForce({-2.0f, 0.0f, 0.0f});
+        //cam.getComponent<Physics>()->addForce({-2.0f, 0.0f, 0.0f});
         while (!should_stop) {
             currentTime = std::chrono::steady_clock::now();
             deltaTime = std::chrono::duration<float>(currentTime - startTime).count();
@@ -150,18 +159,19 @@ int main() {
 
             SDL_GetRelativeMouseState(&deltaMouseX, &deltaMouseY);
             glm::quat& camera_rot = cam.getComponent<Transform>()->rot;
-            camera_rot = 
-                glm::angleAxis(glm::radians(-deltaMouseX * xSensitivity), glm::vec3(0, 1, 0))
+            camera_rot = glm::normalize( 
+                  glm::angleAxis(glm::radians(-deltaMouseX * xSensitivity), glm::vec3(0, 1, 0))
                 * camera_rot
-                * glm::angleAxis(glm::radians(-deltaMouseY * ySensitivity), glm::vec3(1, 0, 0));
-
+                * glm::angleAxis(glm::radians(-deltaMouseY * ySensitivity), glm::vec3(1, 0, 0))
+            );
+            //std::cout << CollisionCheck(*obj1.getComponent<Collider>(), *obj2.getComponent<Collider>()) << std::endl;
             //cam.getComponent<Transform>()->rotate({0.0f, -glm::radians(1.0f*speed), 0.0f});
-            double radians = glm::radians((float) ticks*speed);
+            double radians = glm::radians((float) totalTime*speed);
 
             //obj1.getComponent<Transform>()->rotate({0.0f, 1.0f * deltaTime, 0.0f});
-            //obj2.getComponent<Transform>()->rotate({0.0f, 0.0f, 1.0f*deltaTime});
-            //obj2.getComponent<Transform>()->pos = {0.0f, 0.5f, -0.5f};//std::cos(radians), -0.5f};
-            Physics phys = *cam.getComponent<Physics>();
+            obj2.getComponent<Transform>()->rotate({0.0f, 0.0f, 1.0f*deltaTime});
+            obj2.getComponent<Transform>()->pos = {0.0f, std::cos((totalTime-0.5)*speed*2) + 0.5f, -0.5f};
+            //Physics phys = *cam.getComponent<Physics>();
             //std::cout << std::format("Velocity; x={}, y={}, z={}", phys.velocity.x, phys.velocity.y, phys.velocity.z) << std::endl;
             //std::cout << std::format("FPS: {}", 1/deltaTime) << std::endl;
             should_stop |= renderer.tick(deltaTime);

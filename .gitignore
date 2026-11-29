@@ -4,6 +4,9 @@ testing/*
 # Ignore binaries/release
 bin/*
 
-#Ignore generated code
+# Ignore generated code
 .clangd
 compile_flags.txt
+
+# Ignore potential ideas
+IDEAS.md

@@ -2,6 +2,7 @@
 #include <array>
 #include <memory>
 #include <stdexcept>
+#include <cstdint>
 #include "components/Component.hpp"
 
 class GameObject {
@@ -16,13 +17,13 @@ class GameObject {
 
         template <typename T>
         T* getComponent() {
-            return static_cast<T*>(components[static_cast<size_t>(T::TYPE)].get());
+            return dynamic_cast<T*>(components[static_cast<size_t>(T::TYPE)].get());
         };
 
-        template <typename T>
-        T* addComponent() {
+        template <typename T, typename... Args>
+        T* addComponent(Args&&... args) {
             if (getComponent<T>())     throw std::runtime_error("Object already has this component!");
-            components[static_cast<size_t>(T::TYPE)] = std::make_unique<T>();
+            components[static_cast<size_t>(T::TYPE)] = std::make_unique<T>(this, std::forward<Args>(args)...);
             return getComponent<T>();
         };
 };
