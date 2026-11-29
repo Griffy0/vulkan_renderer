@@ -35,6 +35,9 @@ in pkgs.mkShell {
     pkgs.binutils
     mingw.buildPackages.gcc
     mingw.buildPackages.binutils
+    pkgs.gnumake
+    pkgs.patchelf
+    (pkgs._7zz or pkgs.p7zip)
     pkgs.cmake
     pkgs.ninja
     pkgs.pkg-config
@@ -46,7 +49,7 @@ in pkgs.mkShell {
     pkgs.sdl3
     pkgs.glm
     (pkgs.python3.withPackages (ps: with ps; [
-      
+
     ]))
   ];
   shellHook = ''
@@ -68,68 +71,38 @@ in pkgs.mkShell {
       | sed 's/-lmcfgthread/-Bstatic -lmcfgthread -Bdynamic/' > "$MINGW_SPECS_FILE"
 
     # Usage: build <win|linux> [--release]
+    #        build release            (builds both targets into release/ and archives them)
     # Output name defaults to the current directory name; override with NAME=foo build ...
     function build() {
       local target="$1"
-      local opt_flags="-O0 -g"
-      local name="''${NAME:-$(basename "$PROJECT_DIR")}"
+      local mode="debug"
 
       if [[ -z "$target" ]]; then
-        echo "usage: build <win|linux> [--release]" >&2
+        echo "usage: build <win|linux> [--release] | build release" >&2
         return 1
+      fi
+
+      if [[ "$target" == "release" ]]; then
+        package_release
+        return
       fi
       shift
 
       while [[ $# -gt 0 ]]; do
         case "$1" in
-          --release) opt_flags="-O3 -DNDEBUG" ;;
-          *) echo "unknown option: $1" >&2; echo "usage: build <win|linux> [--release]" >&2; return 1 ;;
+          --release) mode="release" ;;
+          *) echo "unknown option: $1" >&2; echo "usage: build <win|linux> [--release] | build release" >&2; return 1 ;;
         esac
         shift
       done
 
-      mkdir -p "$PROJECT_DIR/bin"
-      local sources=$(find "$PROJECT_DIR/src" -name '*.cpp')
-
       case "$target" in
-        win)
-          x86_64-w64-mingw32-g++ $sources -o "$PROJECT_DIR/bin/$name.exe" -std=c++23 \
-            $opt_flags \
-            -specs="$MINGW_SPECS_FILE" \
-            -DVK_USE_PLATFORM_WIN32_KHR \
-            -DVK_NO_PROTOTYPES \
-            -DGLM_FORCE_RADIANS \
-            -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
-            -DGLM_ENABLE_EXPERIMENTAL \
-            -I$VULKAN_HEADERS \
-            -I$SDL3_PREFIX_WIN/include \
-            -I$VOLK_PREFIX \
-            -I$GLM_PREFIX/include \
-            -L$SDL3_PREFIX_WIN/lib \
-            -L$MCFGTHREAD_PREFIX/lib \
-            -lSDL3.dll \
-            -static-libgcc -static-libstdc++
-          ;;
-        linux)
-          g++ $sources -o "$PROJECT_DIR/bin/$name" -std=c++23 \
-            $opt_flags \
-            -DVK_NO_PROTOTYPES \
-            -DGLM_FORCE_RADIANS \
-            -DGLM_FORCE_DEPTH_ZERO_TO_ONE \
-            -DGLM_ENABLE_EXPERIMENTAL \
-            -I$VULKAN_HEADERS \
-            -I$SDL3_INCLUDE_LINUX \
-            -I$VOLK_PREFIX \
-            -I$GLM_PREFIX/include \
-            -L$SDL3_LIB_LINUX \
-            -lSDL3 \
-            -Wl,-rpath,$SDL3_LIB_LINUX
-          ;;
-        *)
-          echo "unknown target: $target (expected win or linux)" >&2
-          return 1
-          ;;
+        win|linux) ;;
+        *) echo "unknown target: $target (expected win, linux or release)" >&2; return 1 ;;
       esac
+
+      mkdir -p "$PROJECT_DIR/bin"
+      make -C "$PROJECT_DIR" -j"$(nproc)" TARGET="$target" MODE="$mode"
     }
     export -f build
 
@@ -158,8 +131,59 @@ in pkgs.mkShell {
     }
     export -f move_assets
 
+    # Builds release binaries for both platforms into release/<name>-<platform>/
+    # and packs each into a .7z archive.
+    function package_release() {
+      local name="''${NAME:-$(basename "$PROJECT_DIR")}"
+      local out="$PROJECT_DIR/release"
+      local sz t dir
+
+      sz=$(command -v 7zz || command -v 7z) || { echo "no 7-zip binary found" >&2; return 1; }
+
+      rm -rf "$out"
+      mkdir -p "$out"
+      compile_shaders || return 1
+
+      for t in linux win; do
+        dir="$out/$name-$t"
+        mkdir -p "$dir"
+        make -C "$PROJECT_DIR" -j"$(nproc)" TARGET="$t" MODE=release OUTDIR="$dir" || return 1
+        cp -r "$PROJECT_DIR/bin/shaders" "$dir/shaders"
+        cp -r "$PROJECT_DIR/textures" "$dir/textures"
+      done
+
+      # Windows: ship the SDL DLL
+      cp -f "$SDL3_PREFIX_WIN/bin/SDL3.dll" "$out/$name-win/"
+
+      # Linux: ship SDL3 and strip nix-store paths from the binaries
+      dir="$out/$name-linux"
+      cp -L "$SDL3_LIB_LINUX/libSDL3.so.0" "$dir/"
+      chmod u+w "$dir/libSDL3.so.0"
+      patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --set-rpath '$ORIGIN' "$dir/$name"
+      patchelf --set-rpath '$ORIGIN' "$dir/libSDL3.so.0"
+
+      # Launcher that makes sure the binary is executable and runs from its own folder
+      cat > "$dir/run.sh" << 'LAUNCHER'
+#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+chmod +x ./renderer 2>/dev/null
+exec ./renderer "$@"
+LAUNCHER
+      sed -i "s/\.\/renderer/.\/$name/g" "$dir/run.sh"
+      chmod +x "$dir/run.sh"
+
+      sed "s|@NAME@|$name|g" "$PROJECT_DIR/release-shell.nix" > "$dir/shell.nix"
+
+      (cd "$out" && for t in linux win; do
+        "$sz" a -t7z -mx=9 -bso0 -bsp0 "$name-$t.7z" "$name-$t"
+      done)
+
+      echo "release packages written to $out"
+    }
+    export -f package_release
+
     cat > "$PROJECT_DIR/compile_flags.txt" << EOF
--DGLM_ENABLE_EXPERIMENTAL \
+-DGLM_ENABLE_EXPERIMENTAL
 -I${pkgs.sdl3.dev}/include
 -I$GLM_PREFIX/include
 -I$VOLK_PREFIX
@@ -177,7 +201,7 @@ EOF
 
     #rm -rf ~/.cache/clangd
 
-    echo "Usage: build <win|linux> [--release]"
+    echo "Usage: build <win|linux> [--release] | build release"
     echo "compile_flags.txt written"
   '';
 }

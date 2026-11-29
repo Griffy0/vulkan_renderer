@@ -3,6 +3,10 @@ testing/*
 
 # Ignore binaries/release
 bin/*
+release/*
+
+# Ignore build
+build/*
 
 # Ignore generated code
 .clangd
